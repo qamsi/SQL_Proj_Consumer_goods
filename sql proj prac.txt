@@ -1,0 +1,133 @@
+Prob 1:
+
+SELECT  distinct market from dim_customer
+where customer = 'Atliq Exclusive' and
+region = 'APAC'
+
+
+prob 2:
+with unique_products as(
+select fiscal_year,count(distinct product_code) as unique_products 
+from fact_sales_monthly
+group by fiscal_year)
+select uq_2020.unique_products as unique_products_2020,
+ uq_2021.unique_products as unique_products_2021 ,
+ round(((uq_2021.unique_products_2021 - uq_2020.unique_products_2020)
+ *100/uq_2020.unique_products_2020),2) as percentage_chg
+ from unique_products uq_2020
+ join unique_products uq_2021
+ where uq_2020.fiscal_year=2020 and
+ uq_2021.fiscal_year =2021
+ 
+
+ prob 3 :
+
+SELECT segment,
+count(distinct product_code) as product_count 
+from dim_product
+group by segment
+order by product_count desc
+
+prob 4 :
+
+with product_count as (
+select  p.segment,count(distinct p.product_code) as product_count,
+fs.fiscal_year
+from dim_product p
+join fact_sales_monthly fs
+on p.product_code = fs.product_code
+where fs.fiscal_year in (2020,2021)
+group by p.segment,fs.fiscal_year)
+select
+p_2020.segment, p_2020.product_count as product_count_2020,
+p_2021.product_count as product_count_2021,
+(p_2021.product_count - p_2020.product_count) as difference
+from product_count p_2020
+join product_count p_2021
+on p_2020.segment = p_2021.segment
+where p_2020.fiscal_year =2020 and
+p_2021.fiscal_year = 2021
+order by difference desc
+
+prob 5 :
+
+SELECT mc.product_code,mc.manufacturing_cost,p.product from
+fact_manufacturing_cost mc join
+dim_product p on
+mc.product_code = p.product_code
+  where mc.manufacturing_cost = (select max(manufacturing_cost) 
+  from fact_manufacturing_cost) or mc.manufacturing_cost =
+  (select min(manufacturing_cost) 
+  from fact_manufacturing_cost);
+
+prob 6 :
+
+select pd.customer_code,d.customer,round(avg(pd.pre_invoice_discount_pct),2)*100
+ as Average_discount_pct
+from fact_pre_invoice_deductions pd
+join dim_customer d on
+d.customer_code = pd.customer_code 
+where pd.fiscal_year = 2021 and d.market = "India"
+group by d.customer_code,d.customer
+order by Average_discount_pct desc
+limit 5;
+
+prob 7 :
+
+ with joint_table as (
+ SELECT fm.product_code,monthname(fm.date) as month ,fm.sold_quantity,fm.fiscal_year as year
+from fact_sales_monthly fm join
+dim_customer dc on
+dc.customer_code = fm.customer_code 
+where customer =  "Atliq Exclusive")
+select month, year ,round((jt.sold_quantity * fg.gross_price),2) as gross_sales_amount
+from joint_table jt join
+fact_gross_price fg on
+jt.product_code = fg.product_code
+
+prob 8 :
+
+with cte as (select fiscal_year,date,month(date) as month_no,
+case
+when month(date) in (9,10,11) then 'Q1'
+when month (date) in (12,1,2) then 'Q2'
+when month (date) in (3,4,5) then 'Q3'
+ELSE 'Q4' END AS Quarter,
+sum(sold_quantity) as Total_Sold_quantity
+from fact_sales_monthly 
+where fiscal_year = '2020'
+ group by quarter)
+SELECT Quarter, Total_Sold_quantity from cte
+ ORDER BY Total_Sold_Quantity desc;
+
+
+prob 9 :
+
+with cte1 as ( select s.customer_code,s.fiscal_year, s.sold_quantity*g.gross_price as gross_sales_mln,c.channel
+from fact_sales_monthly s
+join fact_gross_price g on
+s.product_code = g.product_code and
+s.fiscal_year  = g.fiscal_year  
+join dim_customer c on
+s.customer_code = c.customer_code
+where s.fiscal_year = '2021'),
+cte2 as ( select channel, round(sum(gross_sales_mln),2) as gross_sales_mln
+from cte1 group by channel)
+select channel,gross_sales_mln,
+round(gross_sales_mln/sum(gross_sales_mln)over()*100,2)as percentage from cte2
+order by percentage desc
+limit 1
+
+prob 10 :
+
+with cte1 as( select p.division, p.product_code,p.product ,s.sold_quantity,s.fiscal_year
+from dim_product p join fact_sales_monthly s on
+p.product_code = s.product_code
+where s.fiscal_year = '2021'),
+cte2 as( select division, product_code,product ,
+sum(sold_quantity) as Total_Sold_Quantity from cte1 
+group by division,product_code,product),
+cte3 as ( select division, product_code,product ,Total_Sold_Quantity,rank()
+ over(partition by division order by Total_Sold_Quantity desc) as RNK from cte2)
+ select * from cte3 where rnk <='3'
+ order by division , rnk;
